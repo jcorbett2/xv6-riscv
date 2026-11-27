@@ -583,6 +583,8 @@ void
 writebig(char *s)
 {
   int i, fd, n;
+  // Test large block numbers while leaving space for the rest of the image.
+  int blocks = MAXFILE < 1024 ? MAXFILE : 1024;
 
   fd = open("big", O_CREATE | O_RDWR);
   if (fd < 0) {
@@ -590,7 +592,7 @@ writebig(char *s)
     exit(1);
   }
 
-  for (i = 0; i < MAXFILE; i++) {
+  for (i = 0; i < blocks; i++) {
     ((int *)buf)[0] = i;
     if (write(fd, buf, BSIZE) != BSIZE) {
       printf("%s: error: write big file failed i=%d\n", s, i);
@@ -610,7 +612,7 @@ writebig(char *s)
   for (;;) {
     i = read(fd, buf, BSIZE);
     if (i == 0) {
-      if (n != MAXFILE) {
+      if (n != blocks) {
         printf("%s: read only %d blocks from big", s, n);
         exit(1);
       }

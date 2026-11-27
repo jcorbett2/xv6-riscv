@@ -255,6 +255,26 @@ balloc(int used)
 
 #define min(a, b) ((a) < (b) ? (a) : (b))
 
+static uint
+allocblock(void)
+{
+  assert(freeblock < FSSIZE);
+  return xint(freeblock++);
+}
+
+// Return an on-disk block number, allocating its pointer when needed.
+static uint
+indirectblock(uint block, uint index)
+{
+  uint entries[NINDIRECT];
+  rsect(block, (char *)entries);
+  if (entries[index] == 0) {
+    entries[index] = allocblock();
+    wsect(block, (char *)entries);
+  }
+  return xint(entries[index]);
+}
+
 void
 iappend(uint inum, void *xp, int n)
 {
@@ -262,7 +282,6 @@ iappend(uint inum, void *xp, int n)
   uint fbn, off, n1;
   struct dinode din;
   char buf[BSIZE];
-  uint indirect[NINDIRECT];
   uint x;
 
   rinode(inum, &din);
@@ -273,19 +292,20 @@ iappend(uint inum, void *xp, int n)
     assert(fbn < MAXFILE);
     if (fbn < NDIRECT) {
       if (xint(din.addrs[fbn]) == 0) {
-        din.addrs[fbn] = xint(freeblock++);
+        din.addrs[fbn] = allocblock();
       }
       x = xint(din.addrs[fbn]);
+    } else if (fbn < NDIRECT + NINDIRECT) {
+      if (din.addrs[NDIRECT] == 0)
+        din.addrs[NDIRECT] = allocblock();
+      x = indirectblock(xint(din.addrs[NDIRECT]), fbn - NDIRECT);
     } else {
-      if (xint(din.addrs[NDIRECT]) == 0) {
-        din.addrs[NDIRECT] = xint(freeblock++);
-      }
-      rsect(xint(din.addrs[NDIRECT]), (char *)indirect);
-      if (indirect[fbn - NDIRECT] == 0) {
-        indirect[fbn - NDIRECT] = xint(freeblock++);
-        wsect(xint(din.addrs[NDIRECT]), (char *)indirect);
-      }
-      x = xint(indirect[fbn - NDIRECT]);
+      uint index = fbn - NDIRECT - NINDIRECT;
+      if (din.addrs[NDIRECT + 1] == 0)
+        din.addrs[NDIRECT + 1] = allocblock();
+      uint branch = indirectblock(xint(din.addrs[NDIRECT + 1]),
+                                  index / NINDIRECT);
+      x = indirectblock(branch, index % NINDIRECT);
     }
     n1 = min(n, (fbn + 1) * BSIZE - off);
     rsect(x, buf);
