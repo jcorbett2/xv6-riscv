@@ -46,3 +46,34 @@ You will need a RISC-V "newlib" tool chain from
 https://github.com/riscv/riscv-gnu-toolchain, and qemu compiled for
 riscv64-softmmu.  Once they are installed, and in your shell
 search path, you can run "make qemu".
+
+TESTING XV6
+
+From this directory on the host, run:
+
+    make qemu
+
+At the xv6 "$" prompt, try these shell, filesystem, and pipe commands:
+
+    ls
+    echo hello > hello.txt
+    cat hello.txt | wc
+    rm hello.txt
+
+Run the quick regression suite with "usertests -q" or the full suite
+with "usertests". To run one named test, use "usertests <name>". For
+example, "usertests pipezero" checks zero-length pipe reads. A passing
+run ends with "ALL TESTS PASSED".
+
+To exit QEMU, press Ctrl+A, release it, then press X. You can also run
+the quick suite from the host without interacting with the xv6 shell:
+
+    python3 test-xv6.py -q usertests
+
+Omit "-q" for the full suite. The host test runner rebuilds fs.img,
+which resets files created inside xv6.
+
+For a feature comparison, run the same workload on stock xv6 and on
+your modified branch. Use the same QEMU CPU count and inputs for both
+runs. For scheduling comparisons, start with "make qemu CPUS=1" so
+workers compete for one CPU.
