@@ -33,7 +33,20 @@ sys_wait(void)
 {
   uint64 p;
   argaddr(0, &p);
-  return kwait(p);
+  return kwait(-1, p);
+}
+
+uint64
+sys_waitpid(void)
+{
+  int target;
+  uint64 addr;
+
+  argint(0, &target);
+  argaddr(1, &addr);
+  if (target <= 0)
+    return -1;
+  return kwait(target, addr);
 }
 
 uint64

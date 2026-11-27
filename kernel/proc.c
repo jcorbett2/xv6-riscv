@@ -367,7 +367,7 @@ kexit(int status)
 // Wait for a child process to exit and return its pid.
 // Return -1 if this process has no children.
 int
-kwait(uint64 addr)
+kwait(int target, uint64 addr)
 {
   struct proc *pp;
   int havekids, pid;
@@ -383,6 +383,10 @@ kwait(uint64 addr)
         // make sure the child isn't still in exit() or swtch().
         acquire(&pp->lock);
 
+        if (target > 0 && pp->pid != target) {
+          release(&pp->lock);
+          continue;
+        }
         havekids = 1;
         if (pp->state == ZOMBIE) {
           // Found one.
