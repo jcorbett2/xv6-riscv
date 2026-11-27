@@ -21,7 +21,33 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
+  uint refs[(PHYSTOP - KERNBASE) / PGSIZE];
 } kmem;
+
+static uint *
+pageref(void *pa)
+{
+  return &kmem.refs[((uint64)pa - KERNBASE) / PGSIZE];
+}
+
+void
+kretain(void *pa)
+{
+  acquire(&kmem.lock);
+  if (*pageref(pa) == 0)
+    panic("kretain");
+  ++*pageref(pa);
+  release(&kmem.lock);
+}
+
+int
+kshared(void *pa)
+{
+  acquire(&kmem.lock);
+  int shared = *pageref(pa) > 1;
+  release(&kmem.lock);
+  return shared;
+}
 
 void
 kinit()
@@ -35,11 +61,13 @@ freerange(void *pa_start, void *pa_end)
 {
   char *p;
   p = (char *)PGROUNDUP((uint64)pa_start);
-  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE)
+  for (; p + PGSIZE <= (char *)pa_end; p += PGSIZE) {
+    *pageref(p) = 1;
     kfree(p);
+  }
 }
 
-// Free the page of physical memory pointed at by pa,
+// Drop a reference to the physical page and free it on the last drop,
 // which normally should have been returned by a
 // call to kalloc().  (The exception is when
 // initializing the allocator; see kinit above.)
@@ -50,6 +78,15 @@ kfree(void *pa)
 
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
+
+  acquire(&kmem.lock);
+  if (*pageref(pa) == 0)
+    panic("kfree: unreferenced page");
+  if (--*pageref(pa) != 0) {
+    release(&kmem.lock);
+    return;
+  }
+  release(&kmem.lock);
 
   // Fill with junk to catch dangling refs.
   memset(pa, 1, PGSIZE);
@@ -72,8 +109,10 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if (r)
+  if (r) {
     kmem.freelist = r->next;
+    *pageref(r) = 1;
+  }
   release(&kmem.lock);
 
   if (r)

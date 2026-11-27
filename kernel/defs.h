@@ -59,6 +59,8 @@ void            ireclaim(int);
 // kalloc.c
 void*           kalloc(void);
 void            kfree(void *);
+void            kretain(void *);
+int             kshared(void *);
 void            kinit(void);
 
 // log.c
